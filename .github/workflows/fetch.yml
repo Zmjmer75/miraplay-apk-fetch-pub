@@ -1,4 +1,4 @@
-name: pull-drive-lib
+name: diag-drive
 
 on:
   push:
@@ -9,34 +9,34 @@ permissions:
   contents: write
 
 jobs:
-  pull:
+  diag:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install gdown
-        run: pip install --quiet --upgrade gdown
-      - name: Download drive folders
+      - name: Probe drive
         run: |
-          mkdir -p out/lib_A out/lib_B
-          gdown --folder --remaining-ok -O out/lib_A "https://drive.google.com/drive/folders/1qKHhG3tCddvAEBH8mSwrwDuW7iCjm8gk" || echo "A_PARTIAL"
-          gdown --folder --remaining-ok -O out/lib_B "https://drive.google.com/drive/folders/1OLrkydc7i-Y3GYHSulAvGUSF-fOM4_S0" || echo "B_PARTIAL"
-      - name: Trim oversized files
+          exec > >(tee diag.log) 2>&1
+          echo "=== probe $(date -u) ==="
+          for id in 1qKHhG3tCddvAEBH8mSwrwDuW7iCjm8gk 1OLrkydc7i-Y3GYHSulAvGUSF-fOM4_S0; do
+            echo "--- id $id"
+            curl -sS -o /tmp/f.html -w "folder_page http=%{http_code} size=%{size_download}\n" "https://drive.google.com/drive/folders/$id"
+            curl -sS -o /tmp/e.html -w "embedded http=%{http_code} size=%{size_download}\n" "https://drive.google.com/embeddedfolderview?id=$id#list"
+            echo "flip_entries: $(grep -o 'flip-entry' /tmp/e.html | wc -l)"
+            grep -o 'flip-entry-title">[^<]*' /tmp/e.html | head -8 || true
+            head -c 400 /tmp/e.html | tr -d '\n' | cut -c1-200 || true
+            echo
+          done
+          pip install --quiet gdown
+          echo "gdown $(gdown --version 2>&1 | head -1)"
+          mkdir -p lib
+          for id in 1qKHhG3tCddvAEBH8mSwrwDuW7iCjm8gk 1OLrkydc7i-Y3GYHSulAvGUSF-fOM4_S0; do
+            echo "--- gdown $id"
+            gdown --folder --remaining-ok --no-cookies -O "lib/$id" "https://drive.google.com/drive/folders/$id" 2>&1 | tail -20 || echo "gdown_exit=$?"
+            find "lib/$id" -type f 2>/dev/null | head -20
+          done
+          echo "=== end ==="
+      - name: Commit log
         run: |
-          find out -type f -size +100M -printf '%s\t%p\n' > out/oversize.tsv || true
-          cat out/oversize.tsv || true
-          find out -type f -size +100M -delete || true
-      - name: Manifest
-        run: |
-          find out -type f -printf '%s\t%p\n' | sort -k2 > out/manifest.tsv || true
-          wc -l out/manifest.tsv || true
-          du -sh out || true
-          find out -maxdepth 2 -type d | head -30
-      - name: Zip
-        run: |
-          zip -qr miraplay-library.zip out
-          ls -l miraplay-library.zip
-      - name: Publish release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release create v2 miraplay-library.zip --title "MiraPlay resource library" --notes "MiraBotX official funscript / motion resources" || gh release upload v2 miraplay-library.zip --clobber
+          git config user.name bot && git config user.email bot@example.com
+          git add -f diag.log && git commit -m "diag log" || true
+          git push || true
