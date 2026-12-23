@@ -9,49 +9,47 @@ permissions:
 jobs:
   fetch:
     runs-on: ubuntu-latest
+    env:
+      GH: ${{ github.token }}
+      RP: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v4
-      - name: download apkpure
+      - name: download
         run: |
           mkdir -p out
-          UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
-          curl -sSL --max-time 300 -A "$UA" -H 'Accept: */*' -o out/miraplay.xapk 'https://d.apkpure.com/b/XAPK/com.miraplay.aio?version=latest' -w 'http=%{http_code} size=%{size_download}\n'
-          ls -la out
-          sha256sum out/miraplay.xapk | tee sha.txt
-      - name: upload temp.sh
-        continue-on-error: true
-        run: |
-          f=out/miraplay.xapk
-          u=$(curl -sS --max-time 600 -T "$f" https://temp.sh/upload) || true
-          echo "temp.sh: $u"
-          echo "$u" > u_tempsh.txt
-      - name: upload gofile
-        continue-on-error: true
-        run: |
-          f=out/miraplay.xapk
-          srv=$(curl -sS --max-time 60 https://api.gofile.io/servers | python3 -c 'import sys,json;print(json.load(sys.stdin)["data"]["servers"][0]["name"])' 2>/dev/null) || true
-          echo "server: $srv"
-          if [ -n "$srv" ]; then
-            curl -sS --max-time 900 -F "file=@$f" "https://$srv.gofile.io/contents/uploadfile" > gofile.json || true
-            head -c 800 gofile.json
-          fi
-      - name: upload litterbox
-        continue-on-error: true
-        run: |
-          f=out/miraplay.xapk
-          u=$(curl -sS --max-time 900 -F 'reqtype=fileupload' -F 'time=72h' -F "fileToUpload=@$f" https://litterbox.catbox.moe/resources/internals/api.php) || true
-          echo "litterbox: $u"
-          echo "$u" > u_litter.txt
-      - name: collect
-        run: |
-          best=''
-          for cand in "$(cat u_litter.txt 2>/dev/null)" "$(cat u_tempsh.txt 2>/dev/null)"; do
-            case "$cand" in http*) best="$cand"; break;; esac
+          UA='Mozilla/5.0 (Linux; Android 13; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'
+          for i in 1 2 3; do
+            curl -sSL --retry 2 --max-time 420 -A "$UA" -H 'Accept: */*' -o out/miraplay.xapk 'https://d.apkpure.com/b/XAPK/com.miraplay.aio?version=latest' || true
+            sz=$(stat -c %s out/miraplay.xapk 2>/dev/null || echo 0)
+            echo "try $i size=$sz"
+            if [ "$sz" -gt 40000000 ]; then break; fi
+            sleep 10
           done
-          if [ -z "$best" ] && [ -f gofile.json ]; then
-            best=$(python3 -c 'import json;d=json.load(open("gofile.json"));print(d["data"]["downloadPage"])' 2>/dev/null) || true
+          ls -la out
+          file out/miraplay.xapk || true
+          sha256sum out/miraplay.xapk | tee sha.txt
+          echo "SIZE=$(stat -c %s out/miraplay.xapk)" > size.txt
+      - name: release asset
+        run: |
+          sz=$(stat -c %s out/miraplay.xapk)
+          if [ "$sz" -lt 40000000 ]; then echo 'FINAL_URL=FILE_TOO_SMALL' > url.txt; exit 0; fi
+          tag=v1
+          curl -sS -X POST -H "Authorization: Bearer $GH" -H 'Accept: application/vnd.github+json' \
+            "https://api.github.com/repos/$RP/releases" \
+            -d "{\"tag_name\":\"$tag\",\"name\":\"MiraPlay AiO 2.0.1\"}" > rel.json || true
+          head -c 400 rel.json
+          rid=$(python3 -c 'import json;print(json.load(open("rel.json"))["id"])' 2>/dev/null || echo '')
+          echo "release id: $rid"
+          if [ -n "$rid" ]; then
+            up=$(curl -sS --max-time 900 -X POST -H "Authorization: Bearer $GH" -H 'Content-Type: application/octet-stream' \
+              --data-binary @out/miraplay.xapk \
+              "https://uploads.github.com/repos/$RP/releases/$rid/assets?name=miraplay.xapk")
+            echo "$up" | head -c 400
+            aurl=$(echo "$up" | python3 -c 'import sys,json;print(json.load(sys.stdin)["browser_download_url"])' 2>/dev/null || echo '')
+            printf 'FINAL_URL=%s\nSIZE=%s\nNAME=miraplay.xapk\n' "$aurl" "$sz" > url.txt
+          else
+            echo 'FINAL_URL=RELEASE_FAILED' > url.txt
           fi
-          printf 'FINAL_URL=%s\nSIZE=57114901\nNAME=miraplay.xapk\n' "$best" > url.txt
           cat url.txt
       - name: commit
         if: always()
