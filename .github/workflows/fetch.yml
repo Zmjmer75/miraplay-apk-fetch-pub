@@ -11,41 +11,48 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: try download with logs
+      - name: probe
+        continue-on-error: true
         run: |
-          set -x
           mkdir -p out
-          echo '--- curl probe ---' > mega.log
-          curl -sS -o /dev/null -w 'file page: %{http_code}\n' --max-time 30 'https://mega.nz/file/Hc8XzByT' >> mega.log 2>&1
-          curl -sS -o /dev/null -w 'api: %{http_code}\n' --max-time 30 -X POST 'https://g.api.mega.co.nz/cs?id=1&n=Hc8XzByT' -H 'Content-Type: application/json' --data '[{"a":"g","p":"Hc8XzByT","ssl":1}]' >> mega.log 2>&1
-          echo '--- megatools ---' >> mega.log
-          sudo apt-get update -qq >> mega.log 2>&1
-          sudo apt-get install -y -qq megatools >> mega.log 2>&1
-          megadl --print-names --path out 'https://mega.nz/file/Hc8XzByT#qMNHi5bEgH1sw86XADsRIdqWAsMMdl1lst7iyU2cUm8' >> mega.log 2>&1 || true
-          if [ -z "$(ls out/* 2>/dev/null)" ]; then
-            echo '--- python mega.py ---' >> mega.log
-            pip install -q mega.py >> mega.log 2>&1 || true
-            python - <<'PY' >> mega.log 2>&1 || true
-from mega import Mega
-m = Mega()
-print(m.download_url('https://mega.nz/file/Hc8XzByT#qMNHi5bEgH1sw86XADsRIdqWAsMMdl1lst7iyU2cUm8', '/tmp/outpy'))
-PY
-            cp /tmp/outpy/* out/ 2>/dev/null || true
-          fi
-          ls -la out >> mega.log 2>&1 || true
+          {
+            echo '--- probe ---'
+            curl -sS -o /dev/null -w 'mega file page: %{http_code}\n' --max-time 30 'https://mega.nz/file/Hc8XzByT' || true
+            curl -sS -o /dev/null -w 'mega api: %{http_code}\n' --max-time 30 -X POST 'https://g.api.mega.co.nz/cs?id=1&n=Hc8XzByT' -H 'Content-Type: application/json' --data '[{"a":"g","p":"Hc8XzByT","ssl":1}]' || true
+          } 2>&1 | tee mega.log
+      - name: megatools
+        continue-on-error: true
+        run: |
+          {
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq megatools
+            megadl --print-names --path out 'https://mega.nz/file/Hc8XzByT#qMNHi5bEgH1sw86XADsRIdqWAsMMdl1lst7iyU2cUm8'
+          } 2>&1 | tee -a mega.log
+      - name: python fallback
+        continue-on-error: true
+        run: |
+          {
+            pip install -q mega.py
+            python3 -c "from mega import Mega; m=Mega(); print(m.download_url('https://mega.nz/file/Hc8XzByT#qMNHi5bEgH1sw86XADsRIdqWAsMMdl1lst7iyU2cUm8','/tmp/outpy'))"
+            cp -v /tmp/outpy/* out/
+          } 2>&1 | tee -a mega.log
+      - name: collect and upload
+        run: |
+          ls -la out || true
           f=$(ls out/* 2>/dev/null | head -1)
           if [ -n "$f" ]; then
             sha256sum "$f" > sha.txt
             size=$(stat -c %s "$f")
-            url=$(curl -sS -T "$f" https://envs.sh 2>/dev/null) || true
-            if [ -z "$url" ] || ! echo "$url" | grep -q http; then
-              url=$(curl -sS -F 'reqtype=fileupload' -F 'time=72h' -F "fileToUpload=@$f" https://litterbox.catbox.moe/resources/internals/api.php 2>/dev/null) || true
+            url=$(curl -sS -T "$f" https://envs.sh) || true
+            echo "envs: $url"
+            if ! echo "$url" | grep -q http; then
+              url=$(curl -sS -F 'reqtype=fileupload' -F 'time=72h' -F "fileToUpload=@$f" https://litterbox.catbox.moe/resources/internals/api.php) || true
             fi
             printf 'FINAL_URL=%s\nSIZE=%s\nNAME=%s\n' "$url" "$size" "$(basename "$f")" > url.txt
           else
             echo 'FINAL_URL=DOWNLOAD_FAILED' > url.txt
           fi
-          tail -c 4000 mega.log > mega_tail.txt
+          tail -c 3000 mega.log > mega_tail.txt || true
           cat url.txt
       - name: commit
         if: always()
@@ -54,4 +61,4 @@ PY
           git config user.email bot@users.noreply.github.com
           git add -A
           git commit -m 'result' || echo nothing
-          git push
+          git push || echo pushfail
