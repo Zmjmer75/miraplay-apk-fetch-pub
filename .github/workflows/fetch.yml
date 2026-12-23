@@ -1,4 +1,4 @@
-name: diag-drive
+name: pull-drive-lib
 
 on:
   push:
@@ -9,34 +9,25 @@ permissions:
   contents: write
 
 jobs:
-  diag:
+  pull:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Probe drive
+      - name: Install gdown
+        run: pip install --quiet --upgrade gdown
+      - name: Download folders
         run: |
-          exec > >(tee diag.log) 2>&1
-          echo "=== probe $(date -u) ==="
-          for id in 1qKHhG3tCddvAEBH8mSwrwDuW7iCjm8gk 1OLrkydc7i-Y3GYHSulAvGUSF-fOM4_S0; do
-            echo "--- id $id"
-            curl -sS -o /tmp/f.html -w "folder_page http=%{http_code} size=%{size_download}\n" "https://drive.google.com/drive/folders/$id"
-            curl -sS -o /tmp/e.html -w "embedded http=%{http_code} size=%{size_download}\n" "https://drive.google.com/embeddedfolderview?id=$id#list"
-            echo "flip_entries: $(grep -o 'flip-entry' /tmp/e.html | wc -l)"
-            grep -o 'flip-entry-title">[^<]*' /tmp/e.html | head -8 || true
-            head -c 400 /tmp/e.html | tr -d '\n' | cut -c1-200 || true
-            echo
-          done
-          pip install --quiet gdown
-          echo "gdown $(gdown --version 2>&1 | head -1)"
-          mkdir -p lib
-          for id in 1qKHhG3tCddvAEBH8mSwrwDuW7iCjm8gk 1OLrkydc7i-Y3GYHSulAvGUSF-fOM4_S0; do
-            echo "--- gdown $id"
-            gdown --folder --remaining-ok --no-cookies -O "lib/$id" "https://drive.google.com/drive/folders/$id" 2>&1 | tail -20 || echo "gdown_exit=$?"
-            find "lib/$id" -type f 2>/dev/null | head -20
-          done
-          echo "=== end ==="
-      - name: Commit log
+          rm -rf lib && mkdir -p lib/A lib/B
+          gdown --folder --no-cookies -O lib/A "https://drive.google.com/drive/folders/1qKHhG3tCddvAEBH8mSwrwDuW7iCjm8gk" || echo A_EXIT=$?
+          gdown --folder --no-cookies -O lib/B "https://drive.google.com/drive/folders/1OLrkydc7i-Y3GYHSulAvGUSF-fOM4_S0" || echo B_EXIT=$?
+          find lib -type f -printf '%s\t%p\n' | sort -k2 | tee manifest.tsv
+          sha256sum $(find lib -type f) | tee sha256.txt
+      - name: Zip
         run: |
-          git config user.name bot && git config user.email bot@example.com
-          git add -f diag.log && git commit -m "diag log" || true
-          git push || true
+          zip -qr library.zip lib manifest.tsv sha256.txt
+          ls -l library.zip
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create v3 library.zip manifest.tsv sha256.txt --title "MiraPlay official resources" --notes "official Google Drive folder mirrors" || gh release upload v3 library.zip manifest.tsv sha256.txt --clobber
