@@ -1,0 +1,45 @@
+--- probe ---
+mega file page: 200
+mega api: 200
+Selecting previously unselected package megatools.
+(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 214573 files and directories currently installed.)
+Preparing to unpack .../megatools_1.11.5-1build1_amd64v3.deb ...
+Unpacking megatools (1.11.5-1build1) ...
+Setting up megatools (1.11.5-1build1) ...
+Processing triggers for man-db (2.13.1-1build1) ...
+Not building database; man-db/auto-update is not 'true'.
+
+Running kernel seems to be up-to-date.
+
+Restarting services...
+
+Service restarts being deferred:
+ systemctl restart hosted-compute-agent.service
+
+No containers need to be restarted.
+
+No user sessions are running outdated binaries.
+
+No VM guests are running outdated hypervisor (qemu) binaries on this host.
+ERROR: Download failed for 'https://mega.nz/file/Hc8XzByT#qMNHi5bEgH1sw86XADsRIdqWAsMMdl1lst7iyU2cUm8': API call 'g' failed: Server returned error ENOENT
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    from mega import Mega; m=Mega(); print(m.download_url('https://mega.nz/file/Hc8XzByT#qMNHi5bEgH1sw86XADsRIdqWAsMMdl1lst7iyU2cUm8','/tmp/outpy'))
+    ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/.local/lib/python3.14/site-packages/mega/__init__.py", line 1, in <module>
+    from .mega import Mega  # noqa
+    ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/runner/.local/lib/python3.14/site-packages/mega/mega.py", line 18, in <module>
+    from tenacity import retry, wait_exponential, retry_if_exception_type
+  File "/home/runner/.local/lib/python3.14/site-packages/tenacity/__init__.py", line 451, in <module>
+    from tenacity._asyncio import AsyncRetrying
+  File "/home/runner/.local/lib/python3.14/site-packages/tenacity/_asyncio.py", line 33, in <module>
+    class AsyncRetrying(BaseRetrying):
+    ...<26 lines>...
+                    return do
+  File "/home/runner/.local/lib/python3.14/site-packages/tenacity/_asyncio.py", line 41, in AsyncRetrying
+    @asyncio.coroutine
+     ^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/asyncio/__init__.py", line 74, in __getattr__
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+AttributeError: module 'asyncio' has no attribute 'coroutine'. Did you mean: 'coroutines'?
