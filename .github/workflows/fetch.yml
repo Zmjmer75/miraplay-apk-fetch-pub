@@ -1,0 +1,50 @@
+name: fetch-apk
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: mark started
+        run: |
+          git config user.name fetch-bot
+          git config user.email bot@users.noreply.github.com
+          echo "started $(date -u)" > status.txt
+          git add status.txt
+          git commit -m 'started'
+          git push
+      - name: install megatools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq megatools
+      - name: download from mega
+        run: |
+          mkdir -p out
+          megadl --print-names --path out 'https://mega.nz/file/Hc8XzByT#qMNHi5bEgH1sw86XADsRIdqWAsMMdl1lst7iyU2cUm8' || true
+          ls -la out || true
+      - name: upload and record url
+        run: |
+          f=$(ls out/* 2>/dev/null | head -1)
+          if [ -z "$f" ]; then
+            echo 'FINAL_URL=DOWNLOAD_FAILED' > url.txt
+          else
+            ls -l "$f"
+            sha256sum "$f" > sha.txt
+            size=$(stat -c %s "$f")
+            url=$(curl -sS -T "$f" https://envs.sh 2>/dev/null) || true
+            echo "envs: $url"
+            if [ -z "$url" ] || ! echo "$url" | grep -q http; then
+              url=$(curl -sS -F 'reqtype=fileupload' -F 'time=72h' -F "fileToUpload=@$f" https://litterbox.catbox.moe/resources/internals/api.php 2>/dev/null) || true
+              echo "litterbox: $url"
+            fi
+            printf 'FINAL_URL=%s\nSIZE=%s\nNAME=%s\n' "$url" "$size" "$(basename "$f")" > url.txt
+          fi
+          cat url.txt
+          git config user.name fetch-bot
+          git config user.email bot@users.noreply.github.com
+          git add -A
+          git commit -m 'result'
+          git push
