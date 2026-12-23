@@ -11,42 +11,47 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: probe mega api
-        continue-on-error: true
-        run: |
-          curl -sS --max-time 30 -X POST 'https://g.api.mega.co.nz/cs?id=1&n=Hc8XzByT' -H 'Content-Type: application/json' --data '[{"a":"g","p":"Hc8XzByT","ssl":1}]' 2>&1 | tee -a mega.log
-      - name: try apkpure direct
-        continue-on-error: true
+      - name: download apkpure
         run: |
           mkdir -p out
           UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
-          {
-            echo '--- apkpure ---'
-            curl -sSL --max-time 300 -A "$UA" -H 'Accept: */*' -o out/miraplay.xapk 'https://d.apkpure.com/b/XAPK/com.miraplay.aio?version=latest' -w 'http=%{http_code} size=%{size_download}\n' || true
-            ls -la out
-            if [ ! -s out/miraplay.xapk ] || [ "$(stat -c %s out/miraplay.xapk)" -lt 100000 ]; then
-              rm -f out/miraplay.xapk
-              curl -sSL --max-time 300 -A "$UA" -o out/miraplay.xapk 'https://d.apkpure.net/b/XAPK/com.miraplay.aio?version=latest' -w 'net http=%{http_code} size=%{size_download}\n' || true
-            fi
-            ls -la out
-          } 2>&1 | tee -a mega.log
-      - name: collect and upload
+          curl -sSL --max-time 300 -A "$UA" -H 'Accept: */*' -o out/miraplay.xapk 'https://d.apkpure.com/b/XAPK/com.miraplay.aio?version=latest' -w 'http=%{http_code} size=%{size_download}\n'
+          ls -la out
+          sha256sum out/miraplay.xapk | tee sha.txt
+      - name: upload temp.sh
+        continue-on-error: true
         run: |
-          ls -la out || true
-          f=$(ls out/* 2>/dev/null | head -1)
-          if [ -n "$f" ]; then
-            sha256sum "$f" > sha.txt
-            size=$(stat -c %s "$f")
-            url=$(curl -sS --max-time 600 -T "$f" https://envs.sh) || true
-            echo "envs: $url"
-            if ! echo "$url" | grep -q http; then
-              url=$(curl -sS --max-time 900 -F 'reqtype=fileupload' -F 'time=72h' -F "fileToUpload=@$f" https://litterbox.catbox.moe/resources/internals/api.php) || true
-            fi
-            printf 'FINAL_URL=%s\nSIZE=%s\nNAME=%s\n' "$url" "$size" "$(basename "$f")" > url.txt
-          else
-            echo 'FINAL_URL=DOWNLOAD_FAILED' > url.txt
+          f=out/miraplay.xapk
+          u=$(curl -sS --max-time 600 -T "$f" https://temp.sh/upload) || true
+          echo "temp.sh: $u"
+          echo "$u" > u_tempsh.txt
+      - name: upload gofile
+        continue-on-error: true
+        run: |
+          f=out/miraplay.xapk
+          srv=$(curl -sS --max-time 60 https://api.gofile.io/servers | python3 -c 'import sys,json;print(json.load(sys.stdin)["data"]["servers"][0]["name"])' 2>/dev/null) || true
+          echo "server: $srv"
+          if [ -n "$srv" ]; then
+            curl -sS --max-time 900 -F "file=@$f" "https://$srv.gofile.io/contents/uploadfile" > gofile.json || true
+            head -c 800 gofile.json
           fi
-          tail -c 2500 mega.log > mega_tail.txt || true
+      - name: upload litterbox
+        continue-on-error: true
+        run: |
+          f=out/miraplay.xapk
+          u=$(curl -sS --max-time 900 -F 'reqtype=fileupload' -F 'time=72h' -F "fileToUpload=@$f" https://litterbox.catbox.moe/resources/internals/api.php) || true
+          echo "litterbox: $u"
+          echo "$u" > u_litter.txt
+      - name: collect
+        run: |
+          best=''
+          for cand in "$(cat u_litter.txt 2>/dev/null)" "$(cat u_tempsh.txt 2>/dev/null)"; do
+            case "$cand" in http*) best="$cand"; break;; esac
+          done
+          if [ -z "$best" ] && [ -f gofile.json ]; then
+            best=$(python3 -c 'import json;d=json.load(open("gofile.json"));print(d["data"]["downloadPage"])' 2>/dev/null) || true
+          fi
+          printf 'FINAL_URL=%s\nSIZE=57114901\nNAME=miraplay.xapk\n' "$best" > url.txt
           cat url.txt
       - name: commit
         if: always()
