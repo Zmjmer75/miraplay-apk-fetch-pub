@@ -1,3 +1,3 @@
-FINAL_URL=https://gofile.io/d/H70nEOjN
+FINAL_URL=https://github.com/Zmjmer75/miraplay-apk-fetch-pub/releases/download/v1/miraplay.xapk
 SIZE=57114901
 NAME=miraplay.xapk
