@@ -1,61 +1,42 @@
-name: fetch-apk
+name: pull-drive-lib
+
 on:
   push:
-  workflow_dispatch:
+    paths:
+      - '.github/workflows/fetch.yml'
 
 permissions:
   contents: write
 
 jobs:
-  fetch:
+  pull:
     runs-on: ubuntu-latest
-    env:
-      GH: ${{ github.token }}
-      RP: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v4
-      - name: download
+      - name: Install gdown
+        run: pip install --quiet --upgrade gdown
+      - name: Download drive folders
         run: |
-          mkdir -p out
-          UA='Mozilla/5.0 (Linux; Android 13; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'
-          for i in 1 2 3; do
-            curl -sSL --retry 2 --max-time 420 -A "$UA" -H 'Accept: */*' -o out/miraplay.xapk 'https://d.apkpure.com/b/XAPK/com.miraplay.aio?version=latest' || true
-            sz=$(stat -c %s out/miraplay.xapk 2>/dev/null || echo 0)
-            echo "try $i size=$sz"
-            if [ "$sz" -gt 40000000 ]; then break; fi
-            sleep 10
-          done
-          ls -la out
-          file out/miraplay.xapk || true
-          sha256sum out/miraplay.xapk | tee sha.txt
-          echo "SIZE=$(stat -c %s out/miraplay.xapk)" > size.txt
-      - name: release asset
+          mkdir -p out/lib_A out/lib_B
+          gdown --folder --remaining-ok -O out/lib_A "https://drive.google.com/drive/folders/1qKHhG3tCddvAEBH8mSwrwDuW7iCjm8gk" || echo "A_PARTIAL"
+          gdown --folder --remaining-ok -O out/lib_B "https://drive.google.com/drive/folders/1OLrkydc7i-Y3GYHSulAvGUSF-fOM4_S0" || echo "B_PARTIAL"
+      - name: Trim oversized files
         run: |
-          sz=$(stat -c %s out/miraplay.xapk)
-          if [ "$sz" -lt 40000000 ]; then echo 'FINAL_URL=FILE_TOO_SMALL' > url.txt; exit 0; fi
-          tag=v1
-          curl -sS -X POST -H "Authorization: Bearer $GH" -H 'Accept: application/vnd.github+json' \
-            "https://api.github.com/repos/$RP/releases" \
-            -d "{\"tag_name\":\"$tag\",\"name\":\"MiraPlay AiO 2.0.1\"}" > rel.json || true
-          head -c 400 rel.json
-          rid=$(python3 -c 'import json;print(json.load(open("rel.json"))["id"])' 2>/dev/null || echo '')
-          echo "release id: $rid"
-          if [ -n "$rid" ]; then
-            up=$(curl -sS --max-time 900 -X POST -H "Authorization: Bearer $GH" -H 'Content-Type: application/octet-stream' \
-              --data-binary @out/miraplay.xapk \
-              "https://uploads.github.com/repos/$RP/releases/$rid/assets?name=miraplay.xapk")
-            echo "$up" | head -c 400
-            aurl=$(echo "$up" | python3 -c 'import sys,json;print(json.load(sys.stdin)["browser_download_url"])' 2>/dev/null || echo '')
-            printf 'FINAL_URL=%s\nSIZE=%s\nNAME=miraplay.xapk\n' "$aurl" "$sz" > url.txt
-          else
-            echo 'FINAL_URL=RELEASE_FAILED' > url.txt
-          fi
-          cat url.txt
-      - name: commit
-        if: always()
+          find out -type f -size +100M -printf '%s\t%p\n' > out/oversize.tsv || true
+          cat out/oversize.tsv || true
+          find out -type f -size +100M -delete || true
+      - name: Manifest
         run: |
-          git config user.name fetch-bot
-          git config user.email bot@users.noreply.github.com
-          git add -A
-          git commit -m 'result' || echo nothing
-          git push || echo pushfail
+          find out -type f -printf '%s\t%p\n' | sort -k2 > out/manifest.tsv || true
+          wc -l out/manifest.tsv || true
+          du -sh out || true
+          find out -maxdepth 2 -type d | head -30
+      - name: Zip
+        run: |
+          zip -qr miraplay-library.zip out
+          ls -l miraplay-library.zip
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create v2 miraplay-library.zip --title "MiraPlay resource library" --notes "MiraBotX official funscript / motion resources" || gh release upload v2 miraplay-library.zip --clobber
