@@ -43,3 +43,13 @@ Traceback (most recent call last):
   File "/usr/lib/python3.14/asyncio/__init__.py", line 74, in __getattr__
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 AttributeError: module 'asyncio' has no attribute 'coroutine'. Did you mean: 'coroutines'?
+-9--- apkpure ---
+http=200 size=57114901
+total 55788
+drwxr-xr-x 2 runner runner     4096 Dec 23 15:28 .
+drwxr-xr-x 5 runner runner     4096 Dec 23 15:28 ..
+-rw-r--r-- 1 runner runner 57114901 Dec 23 15:28 miraplay.xapk
+total 55788
+drwxr-xr-x 2 runner runner     4096 Dec 23 15:28 .
+drwxr-xr-x 5 runner runner     4096 Dec 23 15:28 ..
+-rw-r--r-- 1 runner runner 57114901 Dec 23 15:28 miraplay.xapk

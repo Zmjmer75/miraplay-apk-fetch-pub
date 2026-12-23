@@ -1,8 +1,4 @@
---- probe ---
-mega file page: 200
-mega api: 200
-Selecting previously unselected package megatools.
-(Reading database ... (Reading database ... 5%(Reading database ... 10%(Reading database ... 15%(Reading database ... 20%(Reading database ... 25%(Reading database ... 30%(Reading database ... 35%(Reading database ... 40%(Reading database ... 45%(Reading database ... 50%(Reading database ... 55%(Reading database ... 60%(Reading database ... 65%(Reading database ... 70%(Reading database ... 75%(Reading database ... 80%(Reading database ... 85%(Reading database ... 90%(Reading database ... 95%(Reading database ... 100%(Reading database ... 214573 files and directories currently installed.)
+eading database ... 214573 files and directories currently installed.)
 Preparing to unpack .../megatools_1.11.5-1build1_amd64v3.deb ...
 Unpacking megatools (1.11.5-1build1) ...
 Setting up megatools (1.11.5-1build1) ...
@@ -43,3 +39,13 @@ Traceback (most recent call last):
   File "/usr/lib/python3.14/asyncio/__init__.py", line 74, in __getattr__
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 AttributeError: module 'asyncio' has no attribute 'coroutine'. Did you mean: 'coroutines'?
+-9--- apkpure ---
+http=200 size=57114901
+total 55788
+drwxr-xr-x 2 runner runner     4096 Dec 23 15:28 .
+drwxr-xr-x 5 runner runner     4096 Dec 23 15:28 ..
+-rw-r--r-- 1 runner runner 57114901 Dec 23 15:28 miraplay.xapk
+total 55788
+drwxr-xr-x 2 runner runner     4096 Dec 23 15:28 .
+drwxr-xr-x 5 runner runner     4096 Dec 23 15:28 ..
+-rw-r--r-- 1 runner runner 57114901 Dec 23 15:28 miraplay.xapk

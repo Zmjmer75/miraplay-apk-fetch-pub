@@ -1,1 +1,3 @@
-FINAL_URL=DOWNLOAD_FAILED
+FINAL_URL=Invalid uploader
+SIZE=57114901
+NAME=miraplay.xapk
